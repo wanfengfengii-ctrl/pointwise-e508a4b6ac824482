@@ -11,6 +11,14 @@ python3 -B check_project.py
 python3 -B demo.py
 ```
 
+`check_project.py` 也会执行 `swap_cases.py verify` 的三组对调业务核验。对调班次可单独运行：
+
+```sh
+python3 -B swap_cases.py baseline
+python3 -B swap_cases.py verify
+python3 -B swap_cases.py demo
+```
+
 也能用三条命令分别启动甲、乙和值班 HTTP 服务。三者均绑定 `127.0.0.1`，使用相同且重开后保持不变的部署密钥。例中的密钥供本地试用。
 
 ```sh
@@ -31,6 +39,7 @@ python3 -B -m rounds.http review --a-db alpha.sqlite --b-db beta.sqlite --port 8
 | `proof` | 任一台 | `round_id`, `stock`, `plate`, `gap`, `target` | `proof_id`、每张件数 `per_sheet`、网格方向和张数 `sheets`。 |
 | `issue` | 指定台 | `round_id`, `station`, `proof_id`, `request_id` | 原票及签发台、版样和固定张数。 |
 | `redeem` | 签发台 | `round_id`, `station`, `ticket_id`, `request_id` | `impression` 和 `receipt`。按首次请求号复领，或由原票号查首执。 |
+| `swap` | 甲台或乙台 | `round_id`, `swap_id`, `tickets`，续办时可带 `evidence` | 本台 `status` 和可转交的非空 `evidence`；完整交接规则见 `SWAP.md`。 |
 | `dispatch` | 甲台 | `round_id`, `source`, `destination`, `handoff_id`, `sheets` | 正式 `manifest`。方向为 `A` 到 `B`。 |
 | `receive` | 乙台 | `round_id`, `station`, `manifest` | 实收 `receipt`。应原样递交出件返回的 `manifest`。 |
 | `close` | 值班 | `round_id`, `close_id` | `pending` 进度或 `sealed` 清单。清单按原结算号复领。 |
@@ -48,7 +57,7 @@ python3 -B -m rounds.http review --a-db alpha.sqlite --b-db beta.sqlite --port 8
 - `handoff` 在值班端使用移交号，返回 `in_transit` 或 `received`。
 - `closeout` 在值班端使用结算号，返回原清单或已知关轮请求的进度状态。
 
-错误响应为 `{"error":{"code":...,"message":...}}`。输入格式错误为 400，未知记录为 404。额度不足 `INSUFFICIENT`、参数冲突 `CONFLICT`、错台 `WRONG_STATION`、错轮 `WRONG_ROUND` 或封存 `SEALED` 为 409。不可校样 `NO_FIT`、无效校样 `INVALID_PROOF`、无效移交凭据 `INVALID_MANIFEST` 为 422。库不可用时返回 503 `UNAVAILABLE`。额度拒绝和输入拒绝均无业务写入。
+错误响应为 `{"error":{"code":...,"message":...}}`。输入格式错误为 400，未知记录为 404。额度不足 `INSUFFICIENT`、参数冲突 `CONFLICT`、错台 `WRONG_STATION`、错轮 `WRONG_ROUND`、对调待核 `SWAP_PENDING` 或封存 `SEALED` 为 409。不可校样 `NO_FIT`、无效校样 `INVALID_PROOF`、无效移交凭据 `INVALID_MANIFEST`、无效对调凭据 `INVALID_SWAP_EVIDENCE` 为 422。库不可用时返回 503 `UNAVAILABLE`。额度拒绝和输入拒绝均无业务写入。
 
 ## 固定班次与账务
 

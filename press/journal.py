@@ -17,9 +17,15 @@ class Impression:
     sheets: int
     first_sheet: int
     last_sheet: int
+    swap_id: str | None = None
+    source_ticket_id: str | None = None
 
     def result(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        if not self.swap_id:
+            data.pop('swap_id', None)
+            data.pop('source_ticket_id', None)
+        return data
 
 
 def initialize_press_journal(db: sqlite3.Connection) -> None:
@@ -34,29 +40,41 @@ def initialize_press_journal(db: sqlite3.Connection) -> None:
             plate_json TEXT NOT NULL,
             sheets TEXT NOT NULL,
             first_sheet TEXT NOT NULL,
-            last_sheet TEXT NOT NULL
+            last_sheet TEXT NOT NULL,
+            swap_id TEXT,
+            source_ticket_id TEXT
         )
     ''')
+    existing_columns = {row['name'] for row in db.execute('PRAGMA table_info(impressions)')}
+    if 'swap_id' not in existing_columns:
+        db.execute('ALTER TABLE impressions ADD COLUMN swap_id TEXT')
+    if 'source_ticket_id' not in existing_columns:
+        db.execute('ALTER TABLE impressions ADD COLUMN source_ticket_id TEXT')
     db.execute('CREATE INDEX IF NOT EXISTS impressions_round_order ON impressions(round_id, sequence)')
 
 
 def append_impression(db: sqlite3.Connection, impression: Impression) -> None:
     db.execute('''
         INSERT INTO impressions (
-            impression_id, round_id, station, ticket_id, proof_id, plate_json, sheets, first_sheet, last_sheet
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            impression_id, round_id, station, ticket_id, proof_id, plate_json, sheets,
+            first_sheet, last_sheet, swap_id, source_ticket_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
         impression.impression_id, impression.round_id, impression.station, impression.ticket_id,
         impression.proof_id, canonical_json(asdict(impression.plate)), str(impression.sheets),
-        str(impression.first_sheet), str(impression.last_sheet),
+        str(impression.first_sheet), str(impression.last_sheet), impression.swap_id,
+        impression.source_ticket_id,
     ))
 
 
 def _from_row(row: sqlite3.Row) -> Impression:
+    keys = row.keys()
     return Impression(
         row['impression_id'], row['round_id'], row['station'], row['ticket_id'], row['proof_id'],
         ReliefPlate(**json.loads(row['plate_json'])), int(row['sheets']),
         int(row['first_sheet']), int(row['last_sheet']),
+        row['swap_id'] if 'swap_id' in keys else None,
+        row['source_ticket_id'] if 'source_ticket_id' in keys else None,
     )
 
 

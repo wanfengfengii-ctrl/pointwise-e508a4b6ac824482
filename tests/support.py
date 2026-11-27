@@ -134,8 +134,9 @@ class WorkshopCase(unittest.TestCase):
     def rejects(self, code, role, operation, **payload):
         expected_status = {
             'INVALID_INPUT': 400, 'NOT_FOUND': 404, 'WRONG_STATION': 409, 'WRONG_ROUND': 409,
-            'CONFLICT': 409, 'SEALED': 409, 'INSUFFICIENT': 409, 'NO_FIT': 422,
-            'INVALID_PROOF': 422, 'INVALID_MANIFEST': 422,
+            'CONFLICT': 409, 'SEALED': 409, 'INSUFFICIENT': 409, 'SWAP_PENDING': 409,
+            'NO_FIT': 422, 'INVALID_PROOF': 422, 'INVALID_MANIFEST': 422,
+            'INVALID_SWAP_EVIDENCE': 422,
         }
         status, response = self.fleet.request(role, operation, **payload)
         self.assertEqual(status, expected_status[code], response)

@@ -13,6 +13,8 @@ from rounds.closeout import close_round, initialize_closeout_schema
 from rounds.history import DESK_KINDS, lookup_record
 from rounds.opening import initialize_round_schema, open_round
 from rounds.store import DomainError, StationStore, fields, identifier, initialize_store, station_name
+from swap.records import initialize_swap_schema
+from swap.service import swap_handoff
 from tickets.commitments import initialize_ticket_schema
 from tickets.issue import issue_ticket
 from transfer.dispatch import dispatch_handoff
@@ -34,6 +36,7 @@ _REQUEST_FIELDS = {
     'proof': {'round_id', 'stock', 'plate', 'gap', 'target'},
     'issue': {'round_id', 'station', 'proof_id', 'request_id'},
     'redeem': {'round_id', 'station', 'ticket_id', 'request_id'},
+    'swap': {'round_id', 'swap_id', 'tickets'},
     'dispatch': {'round_id', 'source', 'destination', 'handoff_id', 'sheets'},
     'receive': {'round_id', 'station', 'manifest'},
     'close': {'round_id', 'close_id'},
@@ -42,12 +45,13 @@ _REQUEST_FIELDS = {
 _STATUS = {
     'INVALID_INPUT': 400, 'NOT_FOUND': 404, 'WRONG_STATION': 409,
     'WRONG_ROUND': 409, 'CONFLICT': 409, 'SEALED': 409,
-    'INSUFFICIENT': 409, 'NO_FIT': 422, 'INVALID_PROOF': 422,
-    'INVALID_MANIFEST': 422, 'UNAVAILABLE': 503,
+    'INSUFFICIENT': 409, 'SWAP_PENDING': 409, 'NO_FIT': 422,
+    'INVALID_PROOF': 422, 'INVALID_MANIFEST': 422,
+    'INVALID_SWAP_EVIDENCE': 422, 'UNAVAILABLE': 503,
 }
 _LOCAL_INITIALIZERS = (
     initialize_round_schema, initialize_ticket_schema, initialize_press_journal,
-    initialize_press_receipts, initialize_handoff_schema,
+    initialize_press_receipts, initialize_handoff_schema, initialize_swap_schema,
 )
 _MAX_BODY = 1024 * 1024
 
@@ -77,7 +81,12 @@ def handle_operation(context: ServiceContext, operation: str, data: dict) -> dic
     required = _REQUEST_FIELDS.get(operation)
     if required is None:
         raise DomainError('NOT_FOUND', 'Unknown operation')
-    fields(data, required, {'station'} if operation == 'lookup' else ())
+    optional = set()
+    if operation == 'lookup':
+        optional = {'station'}
+    elif operation == 'swap':
+        optional = {'evidence', 'station'}
+    fields(data, required, optional)
     round_id = identifier(data['round_id'], 'round_id')
     if operation == 'lookup':
         return _lookup(context, data, round_id)
@@ -101,6 +110,12 @@ def handle_operation(context: ServiceContext, operation: str, data: dict) -> dic
     if operation == 'redeem':
         return redeem_ticket(store, round_id, identifier(data['ticket_id'], 'ticket_id'),
                              identifier(data['request_id'], 'request_id'))
+    if operation == 'swap':
+        evidence_value = data.get('evidence')
+        return swap_handoff(
+            store, context.key, round_id, data['swap_id'], data['tickets'],
+            evidence_value, evidence_provided=evidence_value is not None,
+        )
     if operation == 'dispatch':
         return dispatch_handoff(store, context.key, round_id, station_name(data['source']),
                                 station_name(data['destination']), identifier(data['handoff_id'], 'handoff_id'),
